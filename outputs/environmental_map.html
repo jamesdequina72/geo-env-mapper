@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Environmental Sensor Map — James Dequina</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0f14; --panel: #13161d; --border: #1e2330;
+    --accent: #4fffb0; --warn: #ffcc00; --danger: #ff4757;
+    --text: #e2e8f0; --muted: #5a6478;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif;
+         display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+  header {
+    padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  header h1 { font-family: 'Space Mono', monospace; font-size: 13px; letter-spacing: 2px;
+               text-transform: uppercase; color: var(--accent); }
+  header span { font-size: 11px; color: var(--muted); font-family: 'Space Mono', monospace; }
+
+  .main { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 260px; flex-shrink: 0; background: var(--panel);
+    border-right: 1px solid var(--border); overflow-y: auto;
+    display: flex; flex-direction: column; gap: 0;
+  }
+  .sidebar-section { padding: 16px; border-bottom: 1px solid var(--border); }
+  .sidebar-section h2 { font-family: 'Space Mono', monospace; font-size: 10px;
+                          letter-spacing: 1.5px; text-transform: uppercase;
+                          color: var(--muted); margin-bottom: 12px; }
+  .stat { display: flex; justify-content: space-between; align-items: center;
+           margin-bottom: 8px; }
+  .stat-label { font-size: 12px; color: var(--muted); }
+  .stat-val { font-family: 'Space Mono', monospace; font-size: 14px; color: var(--text); }
+  .stat-val.good { color: #00e400; }
+  .stat-val.warn { color: var(--warn); }
+  .stat-val.bad  { color: var(--danger); }
+
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Map ── */
+  #map-container { flex: 1; position: relative; overflow: hidden; }
+  #map-svg { width: 100%; height: 100%; }
+
+  /* tooltip */
+  #tooltip {
+    position: absolute; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px 14px; font-size: 12px; pointer-events: none;
+    opacity: 0; transition: opacity .15s; max-width: 200px; line-height: 1.6;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4); z-index: 100;
+  }
+  #tooltip b { color: var(--accent); font-family: 'Space Mono', monospace; font-size: 11px; }
+
+  footer {
+    padding: 8px 24px; background: var(--panel); border-top: 1px solid var(--border);
+    font-size: 10px; color: var(--muted); font-family: 'Space Mono', monospace;
+    flex-shrink: 0; display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛰 Environmental Sensor Network — U.S. Cities</h1>
+  <span>github.com/Jamesdequina72 · James Dequina</span>
+</header>
+
+<div class="main">
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <h2>Summary Stats</h2>
+      <div class="stat"><span class="stat-label">Cities monitored</span><span class="stat-val">30</span></div>
+      <div class="stat"><span class="stat-label">Avg AQI</span><span class="stat-val warn">54.7</span></div>
+      <div class="stat"><span class="stat-label">Worst AQI</span><span class="stat-val bad">Houston (85)</span></div>
+      <div class="stat"><span class="stat-label">Best AQI</span><span class="stat-val good">Oklahoma City (15)</span></div>
+      <div class="stat"><span class="stat-label">Avg PM2.5</span><span class="stat-val">19.02 µg/m³</span></div>
+    </div>
+
+    <div class="sidebar-section">
+      <h2>AQI Legend</h2>
+      <div class="legend-item"><div class="legend-dot" style="background:#00e400"></div>Good (0–50)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ffff00"></div>Moderate (51–100)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ff7e00"></div>Unhealthy SG (101–150)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ff0000"></div>Unhealthy (151–200)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#8f3f97"></div>Very Unhealthy (201–300)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#7e0023"></div>Hazardous (300+)</div>
+    </div>
+
+    <div class="sidebar-section">
+      <h2>About</h2>
+      <p style="font-size:12px;color:var(--muted);line-height:1.6">
+        Geospatial visualization of synthetic environmental sensor data across 30 major U.S. cities.
+        Bubble size and color encode Air Quality Index (AQI). Hover any city for full sensor readings.
+      </p>
+    </div>
+  </aside>
+
+  <div id="map-container">
+    <svg id="map-svg" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg">
+      <!-- Simple US outline background -->
+      <rect width="960" height="600" fill="#0d0f14"/>
+      <text x="480" y="300" text-anchor="middle" fill="#1a1f2e" font-size="180"
+            font-family="sans-serif" font-weight="bold" opacity="0.3">USA</text>
+      <!-- Grid lines -->
+      <g stroke="#1a1f2e" stroke-width="0.5">
+        <line x1="0" y1="150" x2="960" y2="150"/>
+        <line x1="0" y1="300" x2="960" y2="300"/>
+        <line x1="0" y1="450" x2="960" y2="450"/>
+        <line x1="240" y1="0" x2="240" y2="600"/>
+        <line x1="480" y1="0" x2="480" y2="600"/>
+        <line x1="720" y1="0" x2="720" y2="600"/>
+      </g>
+      <g id="markers"></g>
+    </svg>
+    <div id="tooltip"></div>
+  </div>
+</div>
+
+<footer>
+  <span>Data: Synthetic sensor simulation · Python geospatial pipeline</span>
+  <span>Hover markers for sensor readings</span>
+</footer>
+
+<script>
+// Project lon/lat to SVG coords (simple equirectangular)
+function project(lat, lon) {
+  // Bounding box roughly for CONUS
+  const minLon = -125, maxLon = -65, minLat = 24, maxLat = 50;
+  const x = ((lon - minLon) / (maxLon - minLon)) * 900 + 30;
+  const y = ((maxLat - lat) / (maxLat - minLat)) * 540 + 30;
+  return { x, y };
+}
+
+const tooltip = document.getElementById('tooltip');
+const markers = document.getElementById('markers');
+
+function addMarker(lat, lon, svgB64, popup, color, radius) {
+  const { x, y } = project(lat, lon);
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('transform', `translate(${x}, ${y})`);
+  g.style.cursor = 'pointer';
+
+  // Pulse ring
+  const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  pulse.setAttribute('r', radius + 4);
+  pulse.setAttribute('fill', 'none');
+  pulse.setAttribute('stroke', color);
+  pulse.setAttribute('stroke-width', '1');
+  pulse.setAttribute('opacity', '0.3');
+  pulse.style.animation = `pulse 2s infinite ease-out`;
+
+  // Main circle
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('r', radius);
+  circle.setAttribute('fill', color);
+  circle.setAttribute('fill-opacity', '0.85');
+  circle.setAttribute('stroke', 'white');
+  circle.setAttribute('stroke-width', '1');
+
+  g.appendChild(pulse);
+  g.appendChild(circle);
+
+  // Hover
+  g.addEventListener('mouseenter', (e) => {
+    tooltip.innerHTML = popup;
+    tooltip.style.opacity = '1';
+    circle.setAttribute('r', radius + 3);
+  });
+  g.addEventListener('mousemove', (e) => {
+    const container = document.getElementById('map-container').getBoundingClientRect();
+    let tx = e.clientX - container.left + 12;
+    let ty = e.clientY - container.top + 12;
+    if (tx + 210 > container.width) tx -= 220;
+    tooltip.style.left = tx + 'px';
+    tooltip.style.top  = ty + 'px';
+  });
+  g.addEventListener('mouseleave', () => {
+    tooltip.style.opacity = '0';
+    circle.setAttribute('r', radius);
+  });
+
+  markers.appendChild(g);
+}
+
+// Inject markers
+addMarker(40.7128, -74.006, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>New York, NY</b><br>AQI: 52 (Moderate)<br>Temp: 60.1\u00b0F<br>Humidity: 34.5%<br>PM2.5: 29.99 \u00b5g/m\u00b3<br>CO\u2082: 519 ppm", "#ffff00", 12);
+        addMarker(34.0522, -118.2437, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Los Angeles, CA</b><br>AQI: 77 (Moderate)<br>Temp: 49.8\u00b0F<br>Humidity: 47.4%<br>PM2.5: 3.13 \u00b5g/m\u00b3<br>CO\u2082: 435 ppm", "#ffff00", 13);
+        addMarker(41.8781, -87.6298, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Chicago, IL</b><br>AQI: 62 (Moderate)<br>Temp: 75.9\u00b0F<br>Humidity: 66.5%<br>PM2.5: 28.65 \u00b5g/m\u00b3<br>CO\u2082: 487 ppm", "#ffff00", 13);
+        addMarker(29.7604, -95.3698, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iMTIiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Houston, TX</b><br>AQI: 85 (Moderate)<br>Temp: 57.1\u00b0F<br>Humidity: 58.3%<br>PM2.5: 32.76 \u00b5g/m\u00b3<br>CO\u2082: 381 ppm", "#ffff00", 14);
+        addMarker(33.4484, -112.074, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Phoenix, AZ</b><br>AQI: 70 (Moderate)<br>Temp: 68.2\u00b0F<br>Humidity: 38.1%<br>PM2.5: 10.18 \u00b5g/m\u00b3<br>CO\u2082: 466 ppm", "#ffff00", 13);
+        addMarker(39.9526, -75.1652, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Philadelphia, PA</b><br>AQI: 46 (Good)<br>Temp: 50.6\u00b0F<br>Humidity: 44.7%<br>PM2.5: 15.64 \u00b5g/m\u00b3<br>CO\u2082: 468 ppm", "#00e400", 12);
+        addMarker(29.4241, -98.4936, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>San Antonio, TX</b><br>AQI: 43 (Good)<br>Temp: 85.1\u00b0F<br>Humidity: 54.9%<br>PM2.5: 38.98 \u00b5g/m\u00b3<br>CO\u2082: 476 ppm", "#00e400", 12);
+        addMarker(32.7157, -117.1611, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>San Diego, CA</b><br>AQI: 63 (Moderate)<br>Temp: 49.3\u00b0F<br>Humidity: 39.1%<br>PM2.5: 25.89 \u00b5g/m\u00b3<br>CO\u2082: 472 ppm", "#ffff00", 13);
+        addMarker(32.7767, -96.797, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Dallas, TX</b><br>AQI: 44 (Good)<br>Temp: 47.5\u00b0F<br>Humidity: 34.8%<br>PM2.5: 13.0 \u00b5g/m\u00b3<br>CO\u2082: 400 ppm", "#00e400", 12);
+        addMarker(37.3382, -121.8863, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>San Jose, CA</b><br>AQI: 69 (Moderate)<br>Temp: 92.0\u00b0F<br>Humidity: 76.3%<br>PM2.5: 16.44 \u00b5g/m\u00b3<br>CO\u2082: 496 ppm", "#ffff00", 13);
+        addMarker(30.2672, -97.7431, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Austin, TX</b><br>AQI: 55 (Moderate)<br>Temp: 65.4\u00b0F<br>Humidity: 33.6%<br>PM2.5: 12.15 \u00b5g/m\u00b3<br>CO\u2082: 398 ppm", "#ffff00", 12);
+        addMarker(30.3322, -81.6557, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMiIgaGVpZ2h0PSIyMiI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iOSIgZmlsbD0iIzAwZTQwMCIgZmlsbC1vcGFjaXR5PSIwLjgiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+", "<b>Jacksonville, FL</b><br>AQI: 34 (Good)<br>Temp: 78.5\u00b0F<br>Humidity: 31.1%<br>PM2.5: 29.71 \u00b5g/m\u00b3<br>CO\u2082: 421 ppm", "#00e400", 11);
+        addMarker(32.7555, -97.3308, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Fort Worth, TX</b><br>AQI: 53 (Moderate)<br>Temp: 95.9\u00b0F<br>Humidity: 64.7%<br>PM2.5: 10.35 \u00b5g/m\u00b3<br>CO\u2082: 463 ppm", "#ffff00", 12);
+        addMarker(39.9612, -82.9988, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Columbus, OH</b><br>AQI: 57 (Moderate)<br>Temp: 91.4\u00b0F<br>Humidity: 70.4%<br>PM2.5: 10.7 \u00b5g/m\u00b3<br>CO\u2082: 388 ppm", "#ffff00", 12);
+        addMarker(35.2271, -80.8431, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Charlotte, NC</b><br>AQI: 60 (Moderate)<br>Temp: 48.6\u00b0F<br>Humidity: 79.4%<br>PM2.5: 23.55 \u00b5g/m\u00b3<br>CO\u2082: 460 ppm", "#ffff00", 13);
+        addMarker(39.7684, -86.1581, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Indianapolis, IN</b><br>AQI: 40 (Good)<br>Temp: 56.7\u00b0F<br>Humidity: 52.5%<br>PM2.5: 35.62 \u00b5g/m\u00b3<br>CO\u2082: 497 ppm", "#00e400", 12);
+        addMarker(37.7749, -122.4194, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iMTIiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>San Francisco, CA</b><br>AQI: 85 (Moderate)<br>Temp: 86.0\u00b0F<br>Humidity: 55.0%<br>PM2.5: 30.39 \u00b5g/m\u00b3<br>CO\u2082: 489 ppm", "#ffff00", 14);
+        addMarker(47.6062, -122.3321, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Seattle, WA</b><br>AQI: 46 (Good)<br>Temp: 94.4\u00b0F<br>Humidity: 46.0%<br>PM2.5: 10.33 \u00b5g/m\u00b3<br>CO\u2082: 415 ppm", "#00e400", 12);
+        addMarker(39.7392, -104.9903, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Denver, CO</b><br>AQI: 43 (Good)<br>Temp: 47.6\u00b0F<br>Humidity: 27.1%<br>PM2.5: 25.84 \u00b5g/m\u00b3<br>CO\u2082: 488 ppm", "#00e400", 12);
+        addMarker(36.1627, -86.7816, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Nashville, TN</b><br>AQI: 54 (Moderate)<br>Temp: 77.8\u00b0F<br>Humidity: 45.0%<br>PM2.5: 24.64 \u00b5g/m\u00b3<br>CO\u2082: 499 ppm", "#ffff00", 12);
+        addMarker(35.4676, -97.5164, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCI+PGNpcmNsZSBjeD0iMTAiIGN5PSIxMCIgcj0iOCIgZmlsbD0iIzAwZTQwMCIgZmlsbC1vcGFjaXR5PSIwLjgiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+", "<b>Oklahoma City, OK</b><br>AQI: 15 (Good)<br>Temp: 92.3\u00b0F<br>Humidity: 20.7%<br>PM2.5: 29.39 \u00b5g/m\u00b3<br>CO\u2082: 517 ppm", "#00e400", 10);
+        addMarker(31.7619, -106.485, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>El Paso, TX</b><br>AQI: 57 (Moderate)<br>Temp: 86.3\u00b0F<br>Humidity: 70.0%<br>PM2.5: 14.93 \u00b5g/m\u00b3<br>CO\u2082: 455 ppm", "#ffff00", 12);
+        addMarker(38.9072, -77.0369, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMiIgaGVpZ2h0PSIyMiI+PGNpcmNsZSBjeD0iMTEiIGN5PSIxMSIgcj0iOSIgZmlsbD0iIzAwZTQwMCIgZmlsbC1vcGFjaXR5PSIwLjgiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PC9zdmc+", "<b>Washington DC, DC</b><br>AQI: 39 (Good)<br>Temp: 97.5\u00b0F<br>Humidity: 76.9%<br>PM2.5: 12.01 \u00b5g/m\u00b3<br>CO\u2082: 508 ppm", "#00e400", 11);
+        addMarker(36.1699, -115.1398, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iMTIiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Las Vegas, NV</b><br>AQI: 81 (Moderate)<br>Temp: 86.9\u00b0F<br>Humidity: 53.0%<br>PM2.5: 6.04 \u00b5g/m\u00b3<br>CO\u2082: 456 ppm", "#ffff00", 14);
+        addMarker(38.2527, -85.7585, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Louisville, KY</b><br>AQI: 64 (Moderate)<br>Temp: 55.9\u00b0F<br>Humidity: 44.3%<br>PM2.5: 8.14 \u00b5g/m\u00b3<br>CO\u2082: 515 ppm", "#ffff00", 13);
+        addMarker(35.1495, -90.049, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Memphis, TN</b><br>AQI: 40 (Good)<br>Temp: 95.5\u00b0F<br>Humidity: 58.9%<br>PM2.5: 20.57 \u00b5g/m\u00b3<br>CO\u2082: 408 ppm", "#00e400", 12);
+        addMarker(45.5051, -122.675, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNiIgaGVpZ2h0PSIyNiI+PGNpcmNsZSBjeD0iMTMiIGN5PSIxMyIgcj0iMTEiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Portland, OR</b><br>AQI: 65 (Moderate)<br>Temp: 90.7\u00b0F<br>Humidity: 40.0%<br>PM2.5: 4.2 \u00b5g/m\u00b3<br>CO\u2082: 400 ppm", "#ffff00", 13);
+        addMarker(39.2904, -76.6122, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Baltimore, MD</b><br>AQI: 41 (Good)<br>Temp: 49.7\u00b0F<br>Humidity: 51.6%<br>PM2.5: 4.63 \u00b5g/m\u00b3<br>CO\u2082: 516 ppm", "#00e400", 12);
+        addMarker(43.0389, -87.9065, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmZmZmMDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Milwaukee, WI</b><br>AQI: 55 (Moderate)<br>Temp: 71.1\u00b0F<br>Humidity: 55.7%<br>PM2.5: 12.07 \u00b5g/m\u00b3<br>CO\u2082: 488 ppm", "#ffff00", 12);
+        addMarker(35.0853, -106.6056, "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwMGU0MDAiIGZpbGwtb3BhY2l0eT0iMC44IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjwvc3ZnPg==", "<b>Albuquerque, NM</b><br>AQI: 47 (Good)<br>Temp: 98.0\u00b0F<br>Humidity: 80.4%<br>PM2.5: 30.7 \u00b5g/m\u00b3<br>CO\u2082: 431 ppm", "#00e400", 12);
+</script>
+
+<style>
+@keyframes pulse {
+  0%   { r: attr(r); opacity: 0.4; }
+  70%  { r: calc(attr(r) + 8px); opacity: 0; }
+  100% { opacity: 0; }
+}
+</style>
+</body>
+</html>

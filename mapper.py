@@ -201,7 +201,7 @@ def build_html_map(records, path="outputs/environmental_map.html"):
 
 <header>
   <h1>🛰 Environmental Sensor Network — U.S. Cities</h1>
-  <span>github.com/gilololol64 · James Dequina</span>
+  <span>github.com/Jamesdequina72 · James Dequina</span>
 </header>
 
 <div class="main">
@@ -335,7 +335,7 @@ function addMarker(lat, lon, svgB64, popup, color, radius) {{
 </body>
 </html>"""
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"✅ Map saved → {path}")
 
@@ -369,7 +369,7 @@ def print_summary(records):
 
 if __name__ == "__main__":
     print("🌍 Environmental Sensor Data Mapper")
-    print("    github.com/gilololol64 | James Dequina\n")
+    print("    github.com/Jamesdequina72 | James Dequina\n")
     records = generate_sensor_data()
     print_summary(records)
     export_csv(records)
