@@ -1,4 +1,4 @@
-# 🛰 Environmental Sensor Data Mapper
+# Environmental Sensor Data Mapper
 
 A Python-based geospatial pipeline that collects, processes, and visualizes environmental sensor data (AQI, PM2.5, CO₂, temperature, humidity) across 30 major U.S. cities — replicating core QGIS/GIS workflows programmatically for automation and reproducibility.
 
